@@ -1,0 +1,4 @@
+* text=auto eol=lf
+design/PILOT_PLAN.md -text
+*.npz -text
+*.gz -text

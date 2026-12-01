@@ -1,0 +1,21 @@
+{
+  "source_root": "..",
+  "artifacts": "../eurovoc-concept-pilot-artifacts",
+  "plan": "../Pilot plan for choosing concept retrieval or supervision transfer.md",
+  "split_seed": 20261130,
+  "query_limit": 2000,
+  "support_seeds": [17, 29, 43],
+  "null_seed": 20261201,
+  "bootstrap_seed": 20261201,
+  "bootstrap_repetitions": 5000,
+  "budgets": [100, 200, 500],
+  "blend_weights": [0.25, 0.5],
+  "relations": ["parent", "child", "sibling", "related", "all"],
+  "rrf_constant": 60,
+  "lexical_weights": [0.5, 1.0, 2.0],
+  "bm25": {"k1": 1.2, "b": 0.75, "tokenizer": "unicode_casefold_word_v1"},
+  "frequent_loss_pp": 1.0,
+  "direction1_gain_pp": 2.0,
+  "interaction_b_pp": 3.0,
+  "interaction_c_pp": 2.0
+}

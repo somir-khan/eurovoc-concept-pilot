@@ -4,6 +4,8 @@ import hashlib
 
 import numpy as np
 
+from .representations import primary as primary_recipe
+
 from .embeddings import document_vectors
 from .io import digest, freeze, npz, read, root, save, selection, sha, csvout
 from .scoring import dense, rank, rrf
@@ -20,11 +22,11 @@ def graph_scores(cfg, population, null=False):
 
 
 def prototype_scores(cfg, population, cohort, seed, k):
-    primary = selection(cfg, "r")["primary"]
+    primary = primary_recipe(cfg)
     docs, _, _, _ = context(cfg, population)
     v = prototypes(cfg, cohort, seed, k)
     return matrix(cfg, f"{population}.prototype.{seed}.{k}", docs, len(cohort),
-                  lambda _, d: dense(document_vectors(cfg, primary["encoder"], "u64", d), v, primary["representation"]),
+                  lambda _, d: dense(document_vectors(cfg, primary["encoder"], primary["kind"], d), v, primary["representation"]),
                   {"cohort": cohort, "seed": seed, "k": k, "primary": primary,
                    "vectors_sha256": hashlib.sha256(v.tobytes()).hexdigest()})
 
@@ -35,8 +37,8 @@ def fit_calibration(cfg):
     docs, data, _, ev = context(cfg, "query")
     cohort = selection(cfg, "cohort")["cohorts"]["query"]
     cols = np.asarray([ev.lookup[c] for c in cohort])
-    primary = selection(cfg, "r")["primary"]
-    t = dense_matrix(cfg, "query", primary["encoder"], primary["representation"])
+    primary = primary_recipe(cfg)
+    t = dense_matrix(cfg, "query", primary["encoder"], primary["representation"], primary["kind"])
     g = graph_scores(cfg, "query")
     nongold = np.asarray([[c not in d["gold"] for c in cohort] for d in docs])
     text_blocks, prototype_blocks, distributions = [], [], []
@@ -92,7 +94,7 @@ def lock_dev_identity(cfg, cohort, calibration):
     path = root(cfg) / "C_DEV_STARTED.json"
     identity = {"calibration": digest(calibration), "cohort": cohort,
                 "primary_estimand": "real few-shot I_C", "config_digest": protocol_digest(cfg),
-                "primary": selection(cfg, "r")["primary"], "structural_selection": selection(cfg, "a"),
+                "primary": primary_recipe(cfg), "structural_selection": selection(cfg, "a"),
                 "supports_sha256": sha(root(cfg) / "supports/draws.json")}
     if path.exists():
         if read(path) != identity:
@@ -102,14 +104,14 @@ def lock_dev_identity(cfg, cohort, calibration):
 
 
 def run(cfg, population="dev"):
-    primary = selection(cfg, "r")["primary"]
+    primary = primary_recipe(cfg)
     cohort = selection(cfg, "cohort")["cohorts"][population]
     cal = selection(cfg, "calibration")
     if population == "dev":
         lock_dev_identity(cfg, cohort, cal)
     docs, data, graph, ev = context(cfg, population)
     cols = np.asarray([ev.lookup[c] for c in cohort])
-    original = dense_matrix(cfg, population, primary["encoder"], primary["representation"])
+    original = dense_matrix(cfg, population, primary["encoder"], primary["representation"], primary["kind"])
     real, null = graph_scores(cfg, population), graph_scores(cfg, population, True)
     lexical = lexical_matrix(cfg, population)
     a = selection(cfg, "a")

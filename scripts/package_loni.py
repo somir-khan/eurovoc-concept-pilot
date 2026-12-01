@@ -26,16 +26,17 @@ def package(cfg, destination):
         raise ValueError("Finalize pseudo-queries before handoff")
     code = git_identity()
     files = []
+    artifact_name = root(cfg).name
     for p in sorted((root(cfg) / "data").rglob("*")):
         if p.is_file():
             if "test" in p.name.casefold() or p.suffix not in {".json", ".jsonl", ".csv", ".gz"}:
                 raise ValueError(f"Unexpected prepared-data file; inspect before handoff: {p.name}")
-            files.append((p, "eurovoc-concept-pilot-artifacts/data/" + p.relative_to(root(cfg) / "data").as_posix()))
+            files.append((p, artifact_name + "/data/" + p.relative_to(root(cfg) / "data").as_posix()))
     for name in ["reproduction.json", "environment.json", "cohort_cost_estimates.json",
                  "implementation_validation.json", "decision_ledger.json"]:
         p = root(cfg) / "reports" / name
         if p.exists():
-            files.append((p, "eurovoc-concept-pilot-artifacts/reports/" + name))
+            files.append((p, artifact_name + "/reports/" + name))
     ids = sorted(read(root(cfg) / "data/baseline_ids.json"),
                  key=lambda i: ordering(i, 20261201, "drift"))[:12]
     for encoder in ["e5", "mpnet"]:
@@ -49,7 +50,7 @@ def package(cfg, destination):
         "format": "data_only_git_code_v1", "expected_git_commit": code["commit"], "code_files": code["files"],
         "files": [{"path": name, "sha256": sha(p)} for p, name in files],
         "code_in_archive": False, "test_members_included": False, "model_weights_included": False,
-        "portable_paths": {"source_root": "../pilot_sources", "artifacts": "../eurovoc-concept-pilot-artifacts",
+        "portable_paths": {"source_root": "../pilot_sources", "artifacts": "../" + artifact_name,
                            "plan": "design/PILOT_PLAN.md"},
         "legacy_reference_scope": "12 drift documents per encoder plus original concept vectors",
     }
@@ -65,7 +66,9 @@ def package(cfg, destination):
     save(destination.with_suffix(".manifest.json"), {**manifest, "archive_sha256": sha(destination)})
     save(root(cfg) / "reports/handoff_status.json",
          {"current": str(destination), "code_delivery": "Git checkout at expected_git_commit",
-          "superseded": "eurovoc-concept-pilot-loni.tar.gz (combined code/data; do not use)"})
+          "existing_loni_run": "Git update plus scripts.amend_r256; no second data upload required",
+          "superseded": ["eurovoc-concept-pilot-loni.tar.gz (combined code/data)",
+                         "eurovoc-concept-pilot-data.tar.gz (original R64 protocol; retain for provenance)"]})
     return {"path": str(destination), "bytes": destination.stat().st_size, "sha256": sha(destination),
             "expected_git_commit": code["commit"], "code_in_archive": False}
 

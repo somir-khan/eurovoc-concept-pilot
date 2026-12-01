@@ -9,6 +9,7 @@ from .embeddings import concept_vectors, document_vectors, source_tokenizer, win
 from .graph import index_neighbours, normalize, pool_vectors, propagate
 from .io import digest, freeze, mark_dev, npz, protect_before_dev, read, require_prepared, root, rows, save, selection, sha, csvout, REPO, protocol_digest
 from .metrics import Evidence
+from .representations import primary as primary_recipe, references, AMENDED_PRIMARY
 from .scoring import BM25, counterfactual, dense, rank, rrf
 
 
@@ -149,6 +150,8 @@ def reproduce(cfg):
 def stage_r(cfg, population="query", sensitivities=True):
     if population not in {"query", "dev"}:
         raise ValueError("R requires query or dev population")
+    if cfg.get("stage_r_primary") != AMENDED_PRIMARY:
+        raise ValueError("Use the amended configuration with explicit MPNet u256 max primary")
     if population == "query":
         protect_before_dev(cfg)
         finalized = read(root(cfg) / "data/query_finalization.json")
@@ -168,13 +171,16 @@ def stage_r(cfg, population="query", sensitivities=True):
             score = _measure(ev, arrays[key])
             if score is None:
                 raise ValueError("No tuning tail positives")
-            candidates.append({"id": key, "encoder": encoder, "representation": rep, "tail_micro": score,
+            candidates.append({"id": key, "encoder": encoder, "representation": rep, "kind": "u64", "tail_micro": score,
                                "frequent_micro": _measure(ev, arrays[key], band="frequent")})
             metrics += summary(cfg, key, ev, arrays[key], length_strata=True)
     ordered = sorted(candidates, key=lambda v: (-v["tail_micro"], v["id"]))
+    promoted = dense_matrix(cfg, population, "mpnet", "max", "u256")
+    metrics += summary(cfg, AMENDED_PRIMARY["id"], ev, promoted, length_strata=True)
     if population == "query":
         report = _paired(cfg, ev, arrays[ordered[0]["id"]], arrays[ordered[1]["id"]])
         report["interpretation"] = "post-selection diagnostic; not a superiority claim or performance gate"
+        report["comparison"] = f"original R64 main-grid winner {ordered[0]['id']} minus {ordered[1]['id']}"
         save(root(cfg) / "reports/r_selection_uncertainty.json", report)
         if sensitivities:
             reports = []
@@ -186,9 +192,20 @@ def stage_r(cfg, population="query", sensitivities=True):
                     reports.append({"encoder": encoder, "kind": kind, "tail_micro": _measure(ev, scores), "encoding_audit": audit,
                                     "scope": "training-only sensitivity; does not silently replace primary"})
             save(root(cfg) / "reports/r_training_sensitivities.json", reports)
+        amendment_comparisons = []
+        prefix = dense_matrix(cfg, population, "mpnet", "prefix", "prefix") if sensitivities else None
+        for name, scores in [("mpnet.u64.max", arrays["mpnet.max"]), ("mpnet.prefix", prefix)]:
+            if scores is not None:
+                for band in ("pooled_tail", "frequent"):
+                    amendment_comparisons.append({"comparison": f"mpnet.u256.max minus {name}", "band": band,
+                        "interpretation": "post-selection training diagnostic; no new performance gate",
+                        **_paired(cfg, ev, promoted, scores, band=band)})
+        save(root(cfg) / "reports/r_amendment_comparisons.json", amendment_comparisons)
         save(root(cfg) / "reports/r_proposal.json",
-             {"primary": {k: ordered[0][k] for k in ("id", "encoder", "representation")},
-              "rule": "training_micro_tail_recall_at200_then_configuration_id", "ranking": ordered,
+             {"primary": dict(AMENDED_PRIMARY),
+              "rule": "documented_training_only_r256_amendment_fixed_before_dev", "ranking": ordered,
+              "ranking_scope": "original four R64 references; amended primary fixed separately",
+              "amendment": "design/R256_AMENDMENT.md",
               "query_ids": [d["id"] for d in docs], "config_digest": protocol_digest(cfg),
               "implementation_digest": digest({p.name: sha(p) for p in sorted((REPO / "pilot").glob("*.py"))}),
               "query_sha256": sha(root(cfg) / "data/query.jsonl.gz"), "sensitivities_complete": sensitivities,
@@ -202,6 +219,8 @@ def finalize_r(cfg, reason):
     proposed = read(root(cfg) / "reports/r_proposal.json")
     if not reason.strip():
         raise ValueError("Record the training representation/sensitivity review")
+    if proposed["primary"] != cfg.get("stage_r_primary"):
+        raise ValueError("R proposal does not match the amended primary recipe")
     if proposed["config_digest"] != protocol_digest(cfg) or proposed["query_sha256"] != sha(root(cfg) / "data/query.jsonl.gz"):
         raise ValueError("Stage R proposal input identity changed")
     if proposed["implementation_digest"] != digest({p.name: sha(p) for p in sorted((REPO / "pilot").glob("*.py"))}):
@@ -210,36 +229,37 @@ def finalize_r(cfg, reason):
         raise ValueError("Complete training sensitivities before finalizing R")
     freeze(cfg, "r", {k: proposed[k] for k in ("primary", "rule", "ranking", "query_ids")}
            | {"training_sensitivity_review": reason,
+              "amendment": proposed["amendment"], "ranking_scope": proposed["ranking_scope"],
               "sensitivities_digest": digest(read(root(cfg) / "reports/r_training_sensitivities.json"))})
     return selection(cfg, "r")
 
 
 def structural_matrix(cfg, population, setting, null=False):
-    primary = selection(cfg, "r")["primary"]
+    primary = primary_recipe(cfg)
     encoder, rep = primary["encoder"], primary["representation"]
     docs, data, graph, _ = context(cfg, population)
     ns = index_neighbours(graph, setting["relation"], null, cfg["null_seed"])
     name = f"{setting['family']}.{setting['relation']}.{setting['weight']:g}" + (".null" if null else "")
     if setting["family"] == "vector":
         cv = pool_vectors(concept_vectors(cfg, encoder), ns, setting["weight"])
-        return dense_matrix(cfg, population, encoder, rep, vectors=cv, arm=name)
+        return dense_matrix(cfg, population, encoder, rep, primary["kind"], vectors=cv, arm=name)
     if setting["family"] != "score":
         raise ValueError("Unsupported structural family")
-    base = dense_matrix(cfg, population, encoder, rep)
-    return matrix(cfg, f"{population}.{encoder}.{rep}.{name}", docs, len(data["ids"]),
+    base = dense_matrix(cfg, population, encoder, rep, primary["kind"])
+    return matrix(cfg, f"{population}.{encoder}.{primary['kind']}.{rep}.{name}", docs, len(data["ids"]),
                   lambda i, _: propagate(base[i], ns, setting["weight"]),
                   {"setting": setting, "graph": digest(graph), "null": null, "primary": primary})
 
 
 def stage_a(cfg, population="query"):
-    primary = selection(cfg, "r")["primary"]
+    primary = primary_recipe(cfg)
     if population == "query":
         protect_before_dev(cfg)
     else:
         selection(cfg, "a")
         mark_dev(cfg)
     docs, data, graph, ev = context(cfg, population)
-    original = dense_matrix(cfg, population, primary["encoder"], primary["representation"])
+    original = dense_matrix(cfg, population, primary["encoder"], primary["representation"], primary["kind"])
     lexical = lexical_matrix(cfg, population)
     variants, metrics, arrays = [], [], {}
     for family in ("vector", "score"):
@@ -296,8 +316,8 @@ def stage_a(cfg, population="query"):
                   "interpretation": "B qualifies mechanism; point guardrail is not noninferiority"}
         save(root(cfg) / "reports/direction1_retrieval.json", report)
         comparisons = []
-        frozen = {f"{enc}.{rep}": dense_matrix(cfg, population, enc, rep)
-                  for enc in ("e5", "mpnet") for rep in ("max", "centroid")}
+        frozen = {r["id"]: dense_matrix(cfg, population, r["encoder"], r["representation"], r["kind"])
+                  for r in references()}
         for comparator, scores in {"A0": original, **frozen}.items():
             for target, changed in [("selected_structural", selected_scores), ("A5", hybrid1)]:
                 for band in ("pooled_tail", "frequent"):
@@ -312,9 +332,9 @@ def stage_b(cfg, population="dev"):
     if population == "dev":
         mark_dev(cfg)
     docs, data, graph, ev = context(cfg, population)
-    primary = selection(cfg, "r")["primary"]
+    primary = primary_recipe(cfg)
     setting = selection(cfg, "b")["setting"]
-    base = dense_matrix(cfg, population, primary["encoder"], primary["representation"])
+    base = dense_matrix(cfg, population, primary["encoder"], primary["representation"], primary["kind"])
     changed = structural_matrix(cfg, population, setting)
     evidence_rows, own, before = [], [], []
     for di, doc in enumerate(docs):

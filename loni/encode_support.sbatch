@@ -12,4 +12,5 @@
 #SBATCH --error=logs/support_%j.err
 source loni/common.sh
 encoder="$(python -c 'from pilot.io import *; print(selection(config(), "r")["primary"]["encoder"])')"
-python -m pilot encode --encoder "$encoder" --population support --kind u64
+kind="$(python -c 'from pilot.representations import primary; from pilot.io import config; print(primary(config())["kind"])')"
+python -m pilot encode --encoder "$encoder" --population support --kind "$kind"

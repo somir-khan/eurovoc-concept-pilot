@@ -1,8 +1,39 @@
 # LONI handoff using Git for code
 
-Code comes from Git. Transfer only eurovoc-concept-pilot-data.tar.gz separately; do not use the superseded combined code/data archive. No job is submitted by installation, configuration, or verification.
+Code comes from Git. Transfer only eurovoc-concept-pilot-r256-data.tar.gz separately; do not use the superseded combined code/data archive. No job is submitted by installation, configuration, or verification.
 
-## Check out code and verify data
+## Existing LONI run: migrate before new dev scoring
+
+For the already prepared run with cached query embeddings, update code through Git and migrate locally. Stop using the old checkout while jobs are running; the commands below must run with no jobs using it. Do not extract a new package over the existing run and do not rerun configure_loni against its old commit manifest.
+
+On Windows, after checking the new reviewed commit:
+
+~~~powershell
+Set-Location 'D:\Free Text Mapping\eurovoc-concept-pilot'
+git status --short
+git log -1 --oneline
+git push origin main
+~~~
+
+On LONI in the existing code checkout, with its environment activated:
+
+~~~bash
+git status --short
+git switch main
+git pull --ff-only origin main
+python -m scripts.amend_r256 \
+  --from-artifacts ../eurovoc-concept-pilot-artifacts \
+  --to-artifacts ../eurovoc-concept-pilot-artifacts-r256 \
+  --activate
+python -m pilot status
+python -m unittest discover -s tests -v
+~~~
+
+Migration rejects dev scoring, existing selections, changed finalized queries, a different protocol, stale vector identities, and an existing destination. It preserves the old run, backs up its reports/local config, copies unchanged data, and hard-links authenticated immutable embedding files (copies on another filesystem). The new ignored local.json activates the amended root. Old scores and selections are not reused; no cached query inference is required. If this migration has already succeeded, do not repeat it or delete either root; continue with the activated run.
+
+Recompute the R proposal from existing vectors using the CPU-only select.sbatch stage when ready. Inspect r_proposal.json, r_amendment_comparisons.json and retained reference/sensitivity reports. The primary is explicitly mpnet/u256/max; the four R64 reference rankings remain descriptive. Then finalize-r with the actual review reason before the separate A/B job. Do not resubmit encode_queries solely because code changed.
+
+## Fresh installation: check out code and verify data
 
 Push the reviewed local main branch to your chosen Git remote, then clone that remote on LONI. No remote is created or pushed by this implementation.
 
@@ -11,7 +42,7 @@ Extract the data archive into a new workspace outside Paper 1. It contains prepa
 Example layout:
 
 - WORK/eurovoc-concept-pilot: Git checkout.
-- WORK/eurovoc-concept-pilot-artifacts: prepared inputs and later outputs.
+- WORK/eurovoc-concept-pilot-artifacts-r256: prepared inputs and later outputs.
 - WORK/pilot_sources: small legacy drift references.
 - WORK/HANDOFF_MANIFEST.json: required code commit and file hashes.
 
@@ -43,12 +74,12 @@ After both encoder tasks complete:
 sbatch loni/select.sbatch
 ~~~
 
-This job runs R only and writes reports/r_proposal.json without freezing R or running A/B. Inspect the four main configurations, source-length strata, training-only sensitivities, prefix truncation audits, and post-selection uncertainty. A stronger sensitivity should be considered before continuing; no configuration changes automatically.
+This job runs R only and writes reports/r_proposal.json without freezing R or running A/B. Inspect the amended primary plus four R64 references, source-length strata, training-only sensitivities, prefix truncation audits, amendment comparisons and post-selection uncertainty. The R256 amendment is fixed in advance of this rerun; no configuration changes automatically.
 
-Finalize the prescribed main-grid winner after that review:
+Finalize the amended MPNet u256/max primary after that review (the main-grid ranking remains R64 history):
 
 ~~~bash
-python -m pilot finalize-r --reason "Record the actual training representation/sensitivity review."
+python -m pilot finalize-r --reason "Record the actual training representation/sensitivity review and documented R256 amendment."
 sbatch loni/select_ab.sbatch
 ~~~
 
@@ -60,7 +91,7 @@ The second job selects A/B on training queries and prints cohort cost and traini
 sbatch loni/encode_dev.sbatch
 ~~~
 
-Both encoder tasks first report drift on the saved overlap sample, then encode all 6,000 documents freshly. No mixed-cache import occurs by default. After both finish:
+Both encoder tasks first report R64 drift on the saved overlap sample, then encode R64 references for all 6,000 documents freshly. The MPNet task additionally encodes the u256 primary for all 6,000 documents; E5 u256 remains training-only. No mixed-cache import occurs by default. After both finish:
 
 ~~~bash
 sbatch loni/ab_dev.sbatch
@@ -71,7 +102,7 @@ Both require frozen R/A/B choices and full dev embeddings. Inspect frequency-str
 
 ## C cohort and training diagnostics
 
-The estimates for 100/150/200 concepts per band include a training-only zero-support precision proxy, not a power calculation for I_C. Inspect unique encoding volume, query support coverage, interval width, and a GPU benchmark before recording the cohort rationale.
+Support encoding uses the frozen primary kind (u256), and prototype document means use those same u256 vectors. The estimates for 100/150/200 concepts per band include a training-only zero-support precision proxy, not a power calculation for I_C. Inspect unique encoding volume, query support coverage, interval width, and a GPU benchmark before recording the cohort rationale.
 
 ~~~bash
 python -m pilot cohort --per-band 150 --rationale "Replace with the actual pre-C cost/precision rationale."
@@ -101,3 +132,5 @@ This separate job runs dev C and the evidence ledger. A started C run rejects ch
 Collect code commit, reports, selections, manifests, and logs. Cached matrix identities reject incompatible code/settings. Keep code fixed during a run. A code or protocol revision requires a new run root or deliberate recomputation, not an overwrite switch.
 
 All jobs retain the earlier gpu2/loni_driftaudit conventions, which still require actual cluster verification. Local tests and historical reproduction do not establish successful GPU inference, scheduling, or new full-dev graph results.
+
+The prior data-only archive and commit describe the unamended R64 protocol; retain them for provenance. Fresh installs use the new R256 package/manifest and its pinned commit. Existing LONI runs use the migration above, avoiding a second data upload. No command in migration, installation or verification submits a job.

@@ -13,8 +13,9 @@ from tokenizers.pre_tokenizers import Whitespace
 from pilot.data import finalize_queries, text_hash
 from pilot.graph import build, normalize
 from pilot.io import digest, npz, protocol_digest, root, save, sha, write_rows, read
-from pilot.stages import stage_r, stage_a, stage_b, finalize_r
+from pilot.stages import stage_r, stage_a, stage_b, finalize_r, dense_matrix
 from pilot.embeddings import input_audit
+from pilot.representations import AMENDED_PRIMARY
 from pilot.support import prepare_cohort
 from pilot.experiment_c import fit_calibration, run
 
@@ -23,6 +24,7 @@ class SyntheticPipeline(unittest.TestCase):
     def test_locked_training_and_paired_c(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp, contextlib.redirect_stdout(io.StringIO()):
             cfg = {"source_root": temp, "artifacts": temp, "plan": str(Path(temp) / "plan.md"),
+                   "stage_r_primary": dict(AMENDED_PRIMARY),
                    "split_seed": 42, "query_limit": 8, "support_seeds": [17, 29, 43], "null_seed": 12,
                    "bootstrap_seed": 8, "bootstrap_repetitions": 30, "budgets": [100, 200],
                    "blend_weights": [.25, .5], "relations": ["parent", "child", "sibling", "related", "all"],
@@ -61,24 +63,29 @@ class SyntheticPipeline(unittest.TestCase):
                     texts_digest=np.asarray(digest({c: "term" + c for c in ids})), model_digest=np.asarray(digest(models[encoder])))
                 for d in docs + fit:
                     v = normalize(rng.normal(size=(3, 12)))
-                    npz(root(cfg) / f"embeddings/{encoder}/u64/{d['id']}.npz", vectors=v,
-                        text_sha256=np.asarray(d["text_sha256"]), model_digest=np.asarray(digest(models[encoder])))
                     if d in docs:
-                        for kind in ["u256", "prefix"]:
-                            value = v[:1] if kind == "prefix" else v
-                            path = root(cfg) / f"embeddings/{encoder}/{kind}/{d['id']}.npz"
-                            npz(path, vectors=value, text_sha256=np.asarray(d["text_sha256"]),
-                                model_digest=np.asarray(digest(models[encoder])))
-                            if kind == "prefix":
-                                save(path.with_suffix(".audit.json"), input_audit([5], 384, True))
+                        npz(root(cfg) / f"embeddings/{encoder}/u64/{d['id']}.npz", vectors=v,
+                            text_sha256=np.asarray(d["text_sha256"]), model_digest=np.asarray(digest(models[encoder])))
+                    # No u64 fit cache: a support-prototype fallback must fail.
+                    for kind in (["u256", "prefix"] if d in docs else ["u256"]):
+                        value = v[:1] if kind == "prefix" else normalize(rng.normal(size=(2, 12)))
+                        path = root(cfg) / f"embeddings/{encoder}/{kind}/{d['id']}.npz"
+                        npz(path, vectors=value, text_sha256=np.asarray(d["text_sha256"]),
+                            model_digest=np.asarray(digest(models[encoder])))
+                        if kind == "prefix":
+                            save(path.with_suffix(".audit.json"), input_audit([5], 384, True))
             finalize_queries(cfg, "synthetic fixture")
             stage_r(cfg, "query")
             self.assertFalse((root(cfg) / "selections/r.json").exists())
             with self.assertRaises(FileNotFoundError):
                 stage_a(cfg, "query")
             finalize_r(cfg, "Synthetic fixture: reviewed all four training sensitivities")
+            self.assertEqual(read(root(cfg) / "selections/r.json")["primary"], AMENDED_PRIMARY)
+            self.assertFalse(np.allclose(dense_matrix(cfg, "query", "mpnet", "max", "u64"),
+                                         dense_matrix(cfg, "query", "mpnet", "max", "u256")))
             chosen = stage_a(cfg, "query")
             self.assertIsNotNone(chosen["selected"])
+            stage_r(cfg, "dev")
             stage_a(cfg, "dev")
             stage_b(cfg, "dev")
             cost = prepare_cohort(cfg, 1, "synthetic fixture only")
@@ -101,6 +108,12 @@ class SyntheticPipeline(unittest.TestCase):
             self.assertEqual(read(root(cfg) / "C_DEV_STARTED.json"), marker_before)
             self.assertTrue((root(cfg) / "reports/b_case_cells.json").exists())
             self.assertTrue((root(cfg) / "reports/a_dev_secondary_comparisons.json").exists())
+            comparisons = read(root(cfg) / "reports/a_dev_secondary_comparisons.json")
+            self.assertIn("mpnet.max", {r["comparator"] for r in comparisons})
+            import csv
+            with (root(cfg) / "reports/r_dev.csv").open() as f:
+                arms = {r["arm"] for r in csv.DictReader(f)}
+            self.assertEqual(arms, {"e5.max", "e5.centroid", "mpnet.max", "mpnet.centroid", "mpnet.u256.max"})
             b_report = read(root(cfg) / "reports/b_dev_interaction.json")
             self.assertIn("zero_shot", b_report["frequency_strata"])
             with self.assertRaisesRegex(ValueError, "development"):

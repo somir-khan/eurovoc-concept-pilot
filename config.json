@@ -1,7 +1,8 @@
 {
   "source_root": "..",
-  "artifacts": "../eurovoc-concept-pilot-artifacts",
+  "artifacts": "../eurovoc-concept-pilot-artifacts-r256",
   "plan": "../Pilot plan for choosing concept retrieval or supervision transfer.md",
+  "stage_r_primary": {"id": "mpnet.u256.max", "encoder": "mpnet", "representation": "max", "kind": "u256"},
   "split_seed": 20261130,
   "query_limit": 2000,
   "support_seeds": [17, 29, 43],

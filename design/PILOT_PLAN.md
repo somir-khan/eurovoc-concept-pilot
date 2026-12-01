@@ -1,6 +1,6 @@
 # Pilot plan for choosing concept retrieval or supervision transfer
 
-Created November 30, 2026; revised December 1, 2026. Proposed decision pilot. Only this plan has been edited; no repository, environment, implementation, or experiment has been created under it.
+Created November 30, 2026; amended December 1, 2026. Exploratory decision pilot implemented in a separate repository. Training-only Stage R has run on LONI; the R256 amendment below is authorized before new dev scoring. Paper 1 is unchanged.
 
 ## Purpose and evidence status
 
@@ -22,7 +22,7 @@ Existing paths below are relative to D:\Free Text Mapping:
 | Cached vectors | p1_results/results/e5/embeddings/ and p1_results/results/mpnet/embeddings/. Audit compatible concept/window caches for the 982 documents; encode missing full-dev and pseudo-query vectors. Historical prefix archives exist but may not match the new prefix recipe. |
 | Pinned inference and utilities | p1_eurovoc48/models.lock.json, model_runtime.py, p1lib.py, p3_stats.py. Adapt inference, stable ranking, metrics, and paired resampling; existing loaders assume 982 documents. |
 
-Build graph tables, lexical/hybrid scoring, full-vocabulary rankings, counterfactual diagnostics, and support sampling. The old Python launcher points to a missing installation; repair or GPU-environment setup is a later task. Old reranker caches cover only old candidates.
+Build graph tables, lexical/hybrid scoring, full-vocabulary rankings, counterfactual diagnostics, and support sampling. Use the separate pilot environment and pinned LONI inference setup; leave the old Python environment unchanged. Old reranker caches cover only old candidates.
 
 ## Common data and evaluation rules
 
@@ -41,9 +41,9 @@ Reproduce 396/1,124 from the compatible historical cache on the 982 IDs. This ch
 
 Re-encode an overlapping sample before combining old and new caches. Compare vectors, score differences, and candidate entries/exits under identical recipes. Explain systematic drift before pooling. Bitwise equality across hardware is not required. Report fresh-inference hit changes rather than changing inputs to force agreement; record numerical tolerances before checking.
 
-## Stage R Compare four frozen configurations
+## Stage R Amended primary and four frozen R64 references
 
-Use pinned E5 and MPNet, each with two representations, on identical pseudo-queries and all 6,000 dev documents:
+Retain pinned E5 and MPNet with the following four R64 references on identical pseudo-queries and all 6,000 dev documents. The amended primary is an additional MPNet R256-max configuration, not a replacement or relabelling of these references:
 
 | Encoder | R64-max | R64-centroid |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ Both cover the full text. Centroids need no additional document encoding. Never 
 
 MPNet is required as a stronger historical reference: earlier tail candidate recall on the 982 documents was 35.23% for E5 and 45.91% for MPNet. E5 was selected for a downstream pipeline, not best standalone retrieval. These development-selected numbers do not establish the full-dev winner.
 
-Select the primary pair by highest original-concept micro tail recall@200 on training pseudo-queries; exact ties use predeclared configuration-ID order. Remove the near-tie window, latency tie-break, frequent selection guardrail, and fallback machinery. Report frequent outcomes and uncertainty. Keep the primary after dev scoring even if another configuration leads there, and disclose that stronger comparator.
+The original selection ranked the four R64 configurations by training micro tail recall@200, with configuration-ID ties. On December 1, before new dev scoring or A?C selection, promote **MPNet R256-max** through a documented training-informed amendment: use all 256-source-token windows and maximum concept cosine across them. The complete frozen recipe includes encoder, window kind (u256), aggregation (max), pinned model and existing window-boundary policy. Keep the four R64 configurations as references and their original main-grid ranking as descriptive history. Do not silently turn R64-centroid into R256-centroid or add a new representation sweep. Report frequent outcomes and uncertainty; no new selection threshold is added. Keep the amended primary after dev scoring even if another configuration leads there.
 
 ### Training-only sensitivities
 
@@ -62,11 +62,11 @@ Check prefix and 256-token maximum representations with both encoders on the sam
 
 These checks do not require full-dev encoding or wider A–C sweeps. If they materially challenge the retained configurations, record the issue and reconsider the bounded comparison before dev scoring rather than ignore a stronger alternative.
 
-Report the four main frozen configurations at 100/200/500, by frequency, leaf status, and length. Timing/storage support planning, not selection. Remove the R graph-probe sweep and mandatory secondary-representation checks in B/C. Long-context encoders and broader representation robustness are deferred.
+Report the amended primary and four frozen R64 references at 100/200/500, by frequency, leaf status, and length. Timing/storage support planning, not selection. Remove the R graph-probe sweep and mandatory secondary-representation checks in B/C. Long-context encoders and broader representation robustness are deferred.
 
 ## Experiment A Test structural opportunity against hybrid retrieval
 
-Use the locked primary encoder and dense scoring throughout. Keep one lexical channel: BM25 over original concept text, queried with all original 64-token windows and maximum BM25 per concept. It does not change between dense maximum and centroid configurations. Pin tokenization and BM25 defaults.
+Use the locked MPNet u256/max recipe for document scoring throughout A?C, including fresh/null-text controls, prototype scoring and training-side cohort precision. Build support-document means from the same u256 embeddings, then construct prototypes by the existing recipe. Use the same document representation separately for each channel before document-level combination. Keep one lexical channel: BM25 over original concept text, queried with all original 64-token windows and maximum BM25 per concept. It does not change between dense maximum and centroid configurations. Pin tokenization and BM25 defaults.
 
 | Arm | Definition |
 | --- | --- |
@@ -223,12 +223,12 @@ If uncertain, allow one bounded extension in support draws or cohort coverage ad
 | Step | Deliverable |
 | --- | --- |
 | Setup/reproduction | Separate repo/environment, provenance, fixed dev IDs, training exclusions, graph tables, historical baseline/cache checks. |
-| R-lite | Four frozen configurations, training selection/sensitivities, full-dev baseline tables. |
+| R-lite | Amended MPNet R256-max primary plus four frozen R64 references; retained training sensitivities and amendment record; full-dev baseline tables. |
 | A/B | Fixed lexical/hybrid controls, typed graph comparisons, four rankings, I_B, fresh/null text, and 24-case diagnostic. |
 | C preparation | Cost/precision review, manageable cohort, overlap manifest, document-level scoring, frozen matched null definition, shuffled support, and frozen calibration. No A/B success prerequisite. |
 | C/decision | Primary few-shot real I_C; secondary null interaction, paired difference, and endpoint benefits; frequent reference; overlap-aware uncertainty; qualified direction recommendation or inconclusive result. |
 
-Main GPU work is missing 64-token vectors for both encoders, train-only sensitivities, and primary-encoder neighbour/support vectors. Centroids reuse windows. Full dev has 68,212 audited 64-token windows per encoder: 26,303 cached-subset plus 41,909 additional. These are workload counts, not runtime promises. Scoring/reporting mostly reuse vectors; fresh text/support encoding remains GPU work.
+Reuse authenticated existing query/concept embeddings without rerunning inference. New GPU work is missing full-dev R64 reference vectors for both encoders, MPNet R256 primary vectors, and MPNet neighbour/support vectors (support documents use u256). Centroids reuse R64 windows. Full dev has 68,212 audited 64-token windows per encoder: 26,303 cached-subset plus 41,909 additional. These are workload counts, not runtime promises. Scoring/reporting mostly reuse vectors; fresh text/support encoding remains GPU work.
 
 No adapter training, additional vocabulary, long-context encoder, or reranker execution is included. Downstream gain, representation robustness, independent evaluation, and novelty need checking before a final paper claim; they need not all be completed before choosing a direction.
 
@@ -239,3 +239,8 @@ No adapter training, additional vocabulary, long-context encoder, or reranker ex
 - [Earlier assessment](<D:/Free Text Mapping/Paper1_Methodology_Results_and_Publication_Assessment_2026-11-24.md>) and [manuscript](<D:/Free Text Mapping/Paper1_Empirical_Analysis_Draft_v4_2026-11-24.md>).
 
 Check any full-study novelty claim against Chalkidis 2020, Lu 2020, TAGHN, SemSup-XC, and relevant graph-adapter work under matched task/supervision definitions.
+
+
+## R256 amendment execution and preservation
+
+Keep the original R64 artifact root intact. Before any frozen selection or dev scoring, create a separate amended run with scripts/amend_r256.py. Copy the exact prepared data and finalized query population, record previous/new plan and configuration identities, and reuse authenticated embeddings by hard links with copy fallback. Do not copy old score matrices or selections into the amended run. Recompute CPU scores/proposals under the new implementation, review the amended report, then freeze the explicitly recorded MPNet u256/max primary. Historical reproduction, 64-token lexical BM25, bands, all 6,000 dev IDs, cohort rules, absolute |I_C| >= 2-point criterion, secondary null comparison and no hard gate before C remain unchanged. Rebuild a data-only handoff pinned to the new Git commit; existing LONI installations migrate locally rather than overwrite their original run or re-transfer/re-encode existing query vectors.

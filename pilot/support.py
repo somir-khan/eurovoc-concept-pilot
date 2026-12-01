@@ -4,6 +4,8 @@ import itertools
 
 import numpy as np
 
+from .representations import primary as primary_recipe
+
 from .data import ordering
 from .embeddings import document_vectors
 from .graph import normalize
@@ -49,8 +51,8 @@ def precision_estimate(cfg, prospective_groups):
         return {"status": "pending_training_selection", "scope": "no precision estimate available from counts alone"}
     from .stages import context, dense_matrix, structural_matrix
     docs, data, graph, ev = context(cfg, "query")
-    p = selection(cfg, "r")["primary"]
-    base = dense_matrix(cfg, "query", p["encoder"], p["representation"])
+    p = primary_recipe(cfg)
+    base = dense_matrix(cfg, "query", p["encoder"], p["representation"], p["kind"])
     h0 = ev.hits(base)
     selected = selection(cfg, "a")["selected"] if (root(cfg) / "selections/a.json").exists() else None
     changed = structural_matrix(cfg, "query", selected) if selected else None
@@ -107,7 +109,9 @@ def prepare_cohort(cfg, per_band, rationale, estimate_only=False):
     fit_docs = [d for d in rows(root(cfg) / "data/fit.jsonl.gz") if d["id"] in required]
     support_tokens = sum(d["content_tokens"] for d in fit_docs)
     volume = {"unique_documents": len(fit_docs), "source_tokens": support_tokens,
-              "windows64": sum(max(1, (d["content_tokens"] + 63) // 64) for d in fit_docs)}
+              "windows64": sum(max(1, (d["content_tokens"] + 63) // 64) for d in fit_docs),
+              "windows256": sum(max(1, (d["content_tokens"] + 255) // 256) for d in fit_docs),
+              "primary_kind": "u256"}
     coverage = {p: {"few_shot_concepts": len(g["few_shot"]), "frequent_concepts": len(g["frequent"]),
                     "few_shot_nonleaves": sum(not graph["nodes"][c]["leaf"] for c in g["few_shot"]),
                     "few_shot_eval_positives": sum((dev_count if p == "dev" else query_count)[c] for c in g["few_shot"])}
@@ -130,14 +134,14 @@ def prepare_cohort(cfg, per_band, rationale, estimate_only=False):
 def prototypes(cfg, cohort, seed, k):
     if k == 0:
         raise ValueError("There is no prototype at zero support")
-    primary = selection(cfg, "r")["primary"]
+    primary = primary_recipe(cfg)
     draws = read(root(cfg) / "supports/draws.json")
     docs = {d["id"]: d for d in rows(root(cfg) / "data/support.jsonl.gz")}
     means = {}
     for c in cohort:
         for i in draws[c][str(seed)][str(k)]:
             if i not in means:
-                means[i] = normalize(document_vectors(cfg, primary["encoder"], "u64", docs[i]).mean(axis=0))
+                means[i] = normalize(document_vectors(cfg, primary["encoder"], primary["kind"], docs[i]).mean(axis=0))
     return np.asarray([normalize(np.mean([means[i] for i in draws[c][str(seed)][str(k)]], axis=0)) for c in cohort])
 
 

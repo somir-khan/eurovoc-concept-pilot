@@ -1,6 +1,8 @@
 """Fresh own/neighbour text controls with matching unrelated construction."""
 import numpy as np
 
+from .representations import primary as primary_recipe
+
 from .embeddings import FrozenEncoder, document_vectors
 from .graph import index_neighbours
 from .io import digest, npz, read, root, rows, save, selection
@@ -30,7 +32,7 @@ def control_path(cfg, relation, null=False):
 
 
 def encode_controls(cfg, device="cuda", batch=32, offline=True):
-    primary = selection(cfg, "r")["primary"]
+    primary = primary_recipe(cfg)
     encoder = primary["encoder"]
     runtime = FrozenEncoder(cfg, encoder, device, batch, offline)
     data = read(root(cfg) / "data/concepts.json")
@@ -97,8 +99,8 @@ def vectors(cfg, relation, null=False):
 
 
 def scores(cfg, population, relation, null=False):
-    primary = selection(cfg, "r")["primary"]
-    return dense_matrix(cfg, population, primary["encoder"], primary["representation"],
+    primary = primary_recipe(cfg)
+    return dense_matrix(cfg, population, primary["encoder"], primary["representation"], primary["kind"],
                         vectors=vectors(cfg, relation, null), arm="text." + relation + (".null" if null else ""))
 
 

@@ -18,3 +18,7 @@ encoder="${encoders[${SLURM_ARRAY_TASK_ID:?Submit as an array}]}"
 python -m pilot encode --encoder "$encoder" --population dev --kind u64 --overlap-sample 12
 python -m pilot drift --encoder "$encoder"
 python -m pilot encode --encoder "$encoder" --population dev --kind u64
+# R64 references remain explicit. Only MPNet needs additional primary windows.
+if [[ "$encoder" == mpnet ]]; then
+  python -m pilot encode --encoder "$encoder" --population dev --kind u256
+fi

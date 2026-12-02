@@ -29,7 +29,7 @@ def main():
     if sys.platform=='win32' and Path(r'C:\Program Files\Git\bin\bash.exe').exists():
         bash=r'C:\Program Files\Git\bin\bash.exe'
     syntax=[]
-    for p in sorted((REPO/'loni').glob('followup*')):
+    for p in sorted(p for p in (REPO/'loni').glob('followup*') if p.suffix in ('.sh', '.sbatch')):
         checked=subprocess.run([bash,'-n',str(p)],capture_output=True,text=True) if bash else None
         syntax.append({'file':p.name,'passed':checked is not None and checked.returncode==0,
                        'output':checked.stderr if checked else 'bash unavailable'})

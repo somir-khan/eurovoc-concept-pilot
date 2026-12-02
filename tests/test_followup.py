@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 
 import numpy as np
 from tokenizers import Tokenizer
@@ -17,10 +18,10 @@ from pilot.io import REPO, digest, npz, protocol_digest, read, rows, save, sha, 
 from pilot.scoring import rrf
 from pilot.support import nested_draw, overlap
 from followup.assets import matrix
-from followup.controls import COMPARATORS, residual_permutation, shrinkage
-from followup.evaluate import paired
+from followup.controls import COMPARATORS, FAMILIES, residual_permutation, shrinkage
+from followup.evaluate import paired, verify_zero_weight
 from followup.prepare import prepare, cost
-from followup.stages import select, confirm
+from followup.stages import select, confirm, endpoint_interpretation
 from followup.state import analysis, runtime
 
 
@@ -78,6 +79,31 @@ def fixture(top):
 
 
 class FollowupControls(unittest.TestCase):
+    def test_one_losing_endpoint_is_not_conflated_with_uncertainty_at_both(self):
+        self.assertIn('loses at one endpoint', endpoint_interpretation([-2.,-.5],[-.2,.8]))
+        self.assertIn('loses at one endpoint', endpoint_interpretation([-.2,.8],[-2.,-.5]))
+        self.assertIn('endpoint reversal', endpoint_interpretation([-2.,-.5],[.2,.8]))
+
+    def test_zero_weight_checks_actual_hits_on_later_documents(self):
+        text = np.array([[.2,.3,.4], [.5,.6,.7]])
+        arms = {family: [text if family == 'no_graph' else text+.1] for family in FAMILIES}
+        ev = SimpleNamespace(n=2, documents=[{'id':'d0','gold':['a']}, {'id':'d1','gold':['a','b']}])
+        def correct(scores, i):
+            return np.ones(len(ev.documents[i]['gold'])), np.array([0,1,2])
+        zero = {family: [np.concatenate([correct(scores[i],i)[0] for i in range(ev.n)])]
+                for family,(scores,) in arms.items()}
+        def incorrect_hits(scores, i):
+            hits, ranks = correct(scores,i)
+            if i == 1: hits[0] = 0
+            return hits,ranks
+        _, _, report = verify_zero_weight(ev,text,arms,np.ones((2,2)),np.array([0,2]),zero,incorrect_hits,17)
+        self.assertTrue(report['TD_equals_T_at_zero_weight'])
+        self.assertTrue(report['TGD_equals_TG_at_zero_weight'])
+        self.assertFalse(report['TD_hits_equal_T_at_zero_weight'])
+        self.assertFalse(report['TGD_hits_equal_TG_at_zero_weight'])
+        self.assertTrue(all(r['documents_checked']==2 for r in report['per_variant']))
+        self.assertTrue(all(r['first_failing_document_ids']==['d1'] for r in report['per_variant']))
+
     def test_shrinkage_preserves_empty_mask_and_uses_document_mean(self):
         t = np.array([.9, .4, -.1], dtype=np.float32)
         out = shrinkage(t, np.array([True, False, True]))
@@ -119,6 +145,12 @@ class FollowupPipeline(unittest.TestCase):
             self.assertIn('post-selection',chosen['selection_gap']['interpretation'])
             self.assertEqual(len(chosen['weight_grid_scores']['real']),4)
             self.assertTrue(analysis(cfg)['primary_comparator_fixed_before_fresh_scoring'])
+            proof=read(dst/'reports/query_identity_checks.json')
+            self.assertEqual(proof['verification_support_seed'],cfg['support_seeds'][0])
+            self.assertEqual(proof['variants_checked'],9)
+            self.assertTrue(proof['comparative_interaction_zero_at_zero_weight'])
+            self.assertTrue(all(r['documents_checked']==2 for r in proof['per_variant']))
+            self.assertTrue(all(not any(r['mismatch_documents'].values()) for r in proof['per_variant']))
             result=confirm(cfg)
             self.assertEqual(result['primary_comparator'],chosen['primary_comparator'])
             self.assertEqual(set(result['all_controls']),set(COMPARATORS))
@@ -139,6 +171,33 @@ class FollowupPipeline(unittest.TestCase):
             write_rows(src/'data/fit.jsonl.gz',fit)
             with self.assertRaisesRegex(ValueError,'Population overlap'): prepare(cfg)
             self.assertFalse((Path(cfg['artifacts'])/'population.json').exists())
+
+    def test_later_document_score_failure_is_recorded_and_prevents_freeze(self):
+        import followup.evaluate as evaluation
+        original_combine=evaluation.combine
+        for side in ('TD','TGD'):
+            with self.subTest(side=side), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                cfg=fixture(Path(tmp)); prepare(cfg); cost(cfg)
+                calls=[0]
+                def broken(text, graph, prototype, columns, weight=.5):
+                    td,tgd=original_combine(text,graph,prototype,columns,weight)
+                    if weight == 0:
+                        i=calls[0]%2; calls[0]+=1
+                        if i == 1:
+                            if side == 'TD': td=td.copy(); td[-1]+=1e-3
+                            else: tgd=tgd.copy(); tgd[-1]+=1e-3
+                    return td,tgd
+                with patch('followup.evaluate.combine',side_effect=broken):
+                    with self.assertRaisesRegex(AssertionError,'identity verification failed'): select(cfg)
+                dst=Path(cfg['artifacts'])
+                proof=read(dst/'reports/query_identity_checks.json')
+                key='TD_equals_T_at_zero_weight' if side=='TD' else 'TGD_equals_TG_at_zero_weight'
+                self.assertFalse(proof[key])
+                self.assertEqual(calls[0],2*proof['variants_checked'])
+                self.assertTrue(all(r['first_failing_document_ids']==['q1'] for r in proof['per_variant']))
+                self.assertFalse((dst/'analysis.json').exists())
+                self.assertFalse((dst/'selection.json').exists())
 
     def test_weight_zero_graph_identity_is_not_text_only(self):
         from pilot.support import combine

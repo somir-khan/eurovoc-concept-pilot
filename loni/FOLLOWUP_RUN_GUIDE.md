@@ -88,7 +88,7 @@ python -m followup report
 - `reports/final.json`: frozen primary screen, all controls, no-graph benefits, secondary optimized comparisons, raw sensitivity, draw estimates and endpoint-aware next step.
 - `reports/fresh_curves.csv`: absolute macro/micro recall, frequency and leaf/non-leaf coverage; no-graph remains visible.
 - `reports/query_permutation_audit.json`, `fresh_permutation_audit.json`: singleton-cell and unchanged-assignment totals by fixed seed.
-- `reports/query_identity_checks.json`, `fresh_identity_checks.json`: weight-zero score identities.
+- `reports/query_identity_checks.json`, `fresh_identity_checks.json`: computed weight-zero score and per-document hit comparisons for every document and all variants, using one fixed support draw. The same combine/RRF/hit path is executed even on resumed runs; mismatch counts and failing IDs are recorded, and failures stop selection/confirmation. The files also report computed zero-weight interactions, not assumed identities.
 - `hits/`, `scores/`: authenticated follow-up caches and saved candidates/contributions.
 
 Primary Delta passes only if abs(point)>=1 point and its paired 95% document interval excludes zero. This is not a claim the true effect exceeds one point. Review endpoints and no-graph benefits before choosing a research path. Selected-control endpoints include 95% and conservative 97.5% intervals; concept resampling is composition sensitivity, not a second gate. Control seeds/draws are not independent replications.

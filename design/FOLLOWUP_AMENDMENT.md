@@ -1,4 +1,4 @@
-# Direction 2 follow-up amendment ? approved implementation specification
+# Direction 2 follow-up amendment: approved implementation specification
 
 Approved scope: all 6,918 fresh documents, the frozen query cohort (564 concepts per band), the proposed generic controls, and LONI preparation without job submission. The completed pilot and Paper 1 are read-only. This follow-up has a separate checkout, branch and result root.
 

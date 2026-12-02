@@ -9,6 +9,20 @@ from .evaluate import evaluate, paired, token
 from .state import analysis, binding, immutable, implementation, population, protocol
 
 
+def endpoint_interpretation(e0, e10):
+    if None in e0 + e10:
+        return 'endpoint attribution unresolved because coverage is absent'
+    if (e0[0] > 0 and e10[1] < 0) or (e10[0] > 0 and e0[1] < 0):
+        return 'endpoint reversal; investigate changing relative performance, not overall graph superiority'
+    if e0[1] < 0 and e10[1] < 0:
+        return 'real graph loses at both endpoints; investigate generic/adverse ranking effects'
+    if e0[1] < 0 or e10[1] < 0:
+        return 'real graph loses at one endpoint and the other is unresolved; incremental value is not established'
+    if e0[0] > 0 or e10[0] > 0:
+        return 'incremental value supported at an endpoint under the selected control; attribution remains conditional'
+    return 'endpoint value unresolved; a supported interaction does not establish graph superiority'
+
+
 def select(cfg):
     base = Path(cfg['artifacts'])
     binding(cfg)
@@ -91,16 +105,7 @@ def confirm(cfg):
     endpoints = effects[comparator]
     e0 = endpoints['endpoint0']['endpoint_family_ci_pp']
     e10 = endpoints['endpoint10']['endpoint_family_ci_pp']
-    if None in e0 + e10:
-        interpretation = 'endpoint attribution unresolved because coverage is absent'
-    elif (e0[0] > 0 and e10[1] < 0) or (e10[0] > 0 and e0[1] < 0):
-        interpretation = 'endpoint reversal; investigate changing relative performance, not overall graph superiority'
-    elif e0[1] < 0 and e10[1] < 0:
-        interpretation = 'real graph loses at both endpoints; investigate generic/adverse ranking effects'
-    elif e0[0] > 0 or e10[0] > 0:
-        interpretation = 'incremental value supported at an endpoint under the selected control; attribution remains conditional'
-    else:
-        interpretation = 'endpoint value unresolved; a supported interaction does not establish graph superiority'
+    interpretation = endpoint_interpretation(e0, e10)
     references = {}
     for family in FAMILIES:
         references[family] = {

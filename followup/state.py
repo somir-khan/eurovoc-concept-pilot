@@ -22,7 +22,7 @@ def settings(path=None):
 
 
 def protocol(cfg):
-    return {k: v for k, v in cfg.items() if k not in {"pilot_root", "artifacts"}}
+    return {k: v for k, v in cfg.items() if k not in {"pilot_root", "followup_root", "artifacts"}}
 
 
 @lru_cache(maxsize=1)
@@ -38,7 +38,7 @@ def runtime(cfg, source=False):
 
 def implementation():
     return {**{p.relative_to(REPO).as_posix(): sha(p)
-               for folder in ("pilot", "followup") for p in sorted((REPO / folder).glob("*.py"))},
+               for folder in ("pilot", "followup", "e5") for p in sorted((REPO / folder).glob("*.py"))},
             'config.json': sha(REPO / 'config.json')}
 
 
@@ -83,7 +83,11 @@ def analysis(cfg):
                 "population_sha256": sha(base / "population.json"),
                 "binding_sha256": sha(base / "pilot_binding.json"),
                 "selection_sha256": sha(base / "selection.json"),
-                "amendment_sha256": sha(REPO / "design/FOLLOWUP_AMENDMENT.md")}
+                "amendment_sha256": sha(REPO / cfg.get('amendment', "design/FOLLOWUP_AMENDMENT.md"))}
+    if cfg.get('encoder') == 'e5':
+        from e5.pipeline import validate_e5, freeze_inputs
+        validate_e5(cfg)
+        identity['e5_inputs'] = freeze_inputs(cfg)
     if a["identity"] != identity:
         raise ValueError("Analysis freeze changed; no confirmation permitted under these identities")
     if (sha(base / 'reports/pre_outcome_cost.json') != a['pre_outcome_cost_sha256']

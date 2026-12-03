@@ -19,6 +19,9 @@ def docs(cfg, population):
 
 
 def vector(cfg, document):
+    if cfg.get('encoder') == 'e5':
+        from e5.cache import document_vector
+        return document_vector(cfg, document)
     local = Path(cfg['artifacts']) / f"embeddings/mpnet/u256/{document['id']}.npz"
     return document_vectors(runtime(cfg, source=not local.exists()), 'mpnet', 'u256', document)
 
@@ -84,13 +87,19 @@ def matrix(cfg, key, documents, columns, producer, recipe, pilot_key=None, pilot
 
 def text_scores(cfg, population):
     data = read(Path(cfg['artifacts']) / 'data/concepts.json')
-    cv = concept_vectors(runtime(cfg, source=True), 'mpnet')
-    recipe = {'encoder': 'mpnet', 'representation': 'max', 'kind': 'u256',
+    encoder = cfg.get('encoder', 'mpnet')
+    if encoder == 'e5':
+        from e5.cache import concepts
+        cv = concepts(cfg)
+    else:
+        cv = concept_vectors(runtime(cfg, source=True), encoder)
+    recipe = {'encoder': encoder, 'representation': 'max', 'kind': 'u256',
               'concept_vectors': hashlib.sha256(np.ascontiguousarray(cv).tobytes()).hexdigest(),
               'arm': 'original', 'operation': 'dense_v1'}
     return matrix(cfg, population + '.text', docs(cfg, population), len(data['ids']),
                   lambda _, d: dense(vector(cfg, d), cv), recipe,
-                  pilot_key=f'{population}.mpnet.u256.max.original', pilot_recipe=recipe)
+                  pilot_key=f'{population}.{encoder}.u256.max.original' if encoder == 'mpnet' else None,
+                  pilot_recipe=recipe)
 
 
 def lexical_scores(cfg, population):
@@ -145,13 +154,19 @@ def graph_scores(cfg, population, text):
             'shrinkage': [shrunk], 'shuffled_residuals': shuffled}
 
 
-def prototype_scores(cfg, population, seed):
+def prototype_scores(cfg, population, seed, k=10):
     base = Path(cfg['artifacts'])
     cohort = read(base / 'pilot_binding.json')['cohort']
-    vectors = prototypes(runtime(cfg, source=True), cohort, seed, 10)
-    primary = read(base / 'inputs/pilot_r.json')['primary']
-    recipe = {'cohort': cohort, 'seed': seed, 'k': 10, 'primary': primary,
+    if cfg.get('encoder') == 'e5':
+        from e5.cache import prototype_vectors
+        vectors = prototype_vectors(cfg, cohort, seed, k)
+        primary = {'id': 'e5.u256.max', 'encoder': 'e5', 'representation': 'max', 'kind': 'u256'}
+    else:
+        vectors = prototypes(runtime(cfg, source=True), cohort, seed, k)
+        primary = read(base / 'inputs/pilot_r.json')['primary']
+    recipe = {'cohort': cohort, 'seed': seed, 'k': k, 'primary': primary,
               'vectors_sha256': hashlib.sha256(vectors.tobytes()).hexdigest()}
-    return matrix(cfg, f'{population}.prototype.{seed}.10', docs(cfg, population), len(cohort),
+    return matrix(cfg, f'{population}.prototype.{seed}.{k}', docs(cfg, population), len(cohort),
                   lambda _, d: dense(vector(cfg, d), vectors), recipe,
-                  pilot_key=f'{population}.prototype.{seed}.10', pilot_recipe=recipe)
+                  pilot_key=f'{population}.prototype.{seed}.{k}' if cfg.get('encoder') != 'e5' else None,
+                  pilot_recipe=recipe)

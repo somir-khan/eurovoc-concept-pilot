@@ -99,11 +99,11 @@ def evaluate(cfg, population):
     lex = lexical_scores(cfg, population)
     arms = graph_scores(cfg, population, t)
     columns = np.asarray([ev.lookup[c] for c in bound['cohort']])
-    cal = read(base / 'inputs/pilot_calibration.json')
+    cal = read(base / ('calibration.json' if cfg.get('encoder') == 'e5' else 'inputs/pilot_calibration.json'))
     a = read(base / 'inputs/pilot_a.json')
     constant = runtime(cfg)['rrf_constant']
     source_hashes = {'population': sha(base / 'population.json'), 'binding': sha(base / 'pilot_binding.json')}
-    recipes = {'implementation': implementation(), 'inputs': source_hashes}
+    recipes = {'implementation': implementation(), 'inputs': source_hashes, 'calibration': digest(cal)}
     lexical = {}
 
     def hits(scores, doc_index):

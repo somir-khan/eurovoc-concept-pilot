@@ -1,4 +1,11 @@
-# Direction 2 concept-retrieval follow-up
+# E5 encoder robustness check
+
+This branch prepares E5 robustness in a separate checkout and result root. Start with
+[the E5 protocol](design/E5_ROBUSTNESS.md) and [the E5 LONI guide](loni/E5_RUN_GUIDE.md).
+Use `python -m e5` for this study. Completed MPNet runs and Paper 1 are read-only.
+The inherited MPNet implementation and its historical documentation follow below.
+
+## Historical MPNet follow-up documentation
 
 A separate checkout/branch and result root implementing the approved follow-up. The completed EuroVoc pilot and Paper 1 are read-only. The inherited `pilot/` modules are unchanged, so compatible pilot caches can be authenticated without altering the completed experiment.
 

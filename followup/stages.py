@@ -26,6 +26,9 @@ def endpoint_interpretation(e0, e10):
 def select(cfg):
     base = Path(cfg['artifacts'])
     binding(cfg)
+    if cfg.get('encoder') == 'e5':
+        from e5.pipeline import validate_e5
+        validate_e5(cfg)
     if (base / 'FRESH_SCORING_STARTED.json').exists():
         raise ValueError('No training selection after fresh scoring')
     if (base / 'analysis.json').exists():
@@ -51,11 +54,13 @@ def select(cfg):
                    for beta in cfg['weights']]
         tuned[family] = sorted(weights, key=lambda x: (-x['recall'], x['weight']))[0]
         grid[family] = weights
-    result = {'primary_comparator': winner['id'], 'shared_weight': cfg['shared_weight'], 'ranking': ranking,
+    result = {'primary_comparator': cfg.get('primary_comparator', winner['id']), 'shared_weight': cfg['shared_weight'], 'ranking': ranking,
               'selection_gap': gap, 'equal_budget_weights': tuned, 'weight_grid_scores': grid,
               'rule': 'highest_training_k10_few_shot_macro_recall_then_configuration_id',
               'no_graph_is_reference_only': True, 'selection_uses_interaction': False,
               'permutation_seeds_averaged': cfg['permutation_seeds']}
+    if cfg.get('encoder') == 'e5':
+        result['rule'] = 'fixed_shrinkage_primary_from_completed_mpnet_followup; E5 ranking diagnostic only'
     immutable(base / 'selection.json', result)
     try:
         commit = subprocess.check_output(['git', '-C', str(REPO), 'rev-parse', 'HEAD'], text=True).strip()
@@ -63,10 +68,13 @@ def select(cfg):
         commit = 'unavailable'
     frozen = {'identity': {'protocol': protocol(cfg), 'implementation': implementation(),
                 'population_sha256': sha(base / 'population.json'), 'binding_sha256': sha(base / 'pilot_binding.json'),
-                'selection_sha256': sha(base / 'selection.json'), 'amendment_sha256': sha(REPO / 'design/FOLLOWUP_AMENDMENT.md')},
+                'selection_sha256': sha(base / 'selection.json'), 'amendment_sha256': sha(REPO / cfg.get('amendment', 'design/FOLLOWUP_AMENDMENT.md'))},
               'pre_outcome_cost_sha256': sha(base / 'reports/pre_outcome_cost.json'),
               'coverage_sha256': sha(base / 'reports/coverage.json'), 'code_commit': commit,
               'primary_comparator_fixed_before_fresh_scoring': True}
+    if cfg.get('encoder') == 'e5':
+        from e5.pipeline import freeze_inputs
+        frozen['identity']['e5_inputs'] = freeze_inputs(cfg)
     immutable(base / 'analysis.json', frozen)
     save(base / 'reports/training_selection.json', result)
     return result
@@ -135,6 +143,10 @@ def confirm(cfg):
               'secondary_controls_promoted_to_primary': False,
               'scope': 'interaction under the frozen selected control; not universal separation of graph semantics',
               'bootstrap_draws_independent_support_replications': False}
+    if cfg.get('encoder') == 'e5':
+        from e5.pipeline import replication
+        result['encoder_robustness'] = replication(primary, e0, e10, cfg['margin_pp'])
+        result['scope'] = 'E5 encoder robustness on the same 6,918 documents already evaluated with MPNet; not untouched-document confirmation'
     csvout(base / 'reports/all_controls.csv', rows)
     csvout(base / 'reports/fresh_curves.csv', curves)
     save(base / 'reports/final.json', result)

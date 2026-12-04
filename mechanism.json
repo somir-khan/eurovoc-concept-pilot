@@ -1,0 +1,28 @@
+{
+  "pilot_root": "../eurovoc-concept-pilot-artifacts-r256",
+  "sources": {
+    "mpnet": "../eurovoc-concept-followup-results",
+    "e5": "../eurovoc-concept-e5-results"
+  },
+  "artifacts": "../eurovoc-concept-mechanism-results",
+  "expected_commits": {
+    "mpnet": "60b7e1312cf87cb8a577938342bfc99fc0701963",
+    "e5": "1580bdf6092fd5cffe8f2f2388b08e12ea643257"
+  },
+  "implementation_folders": {"mpnet": ["pilot", "followup"], "e5": ["pilot", "followup", "e5"]},
+  "hit_calibration_identity": {"mpnet": false, "e5": true},
+  "expected_candidates": 7201,
+  "expected_query_documents": 2000,
+  "expected_evaluation_documents": 6918,
+  "expected_per_band": 564,
+  "expected_tuned_weight": 0.75,
+  "support_seeds": [17, 29, 43],
+  "graph_weight": 0.25,
+  "lexical_weight": 0.5,
+  "rrf_constant": 60,
+  "bootstrap_seed": 20261201,
+  "bootstrap_repetitions": 5000,
+  "score_identity_atol": 0.000001,
+  "weights": {"two_thirds": [2, 3], "one": [1, 1]},
+  "role": "post-result mechanism diagnostics; no new confirmatory thresholds"
+}

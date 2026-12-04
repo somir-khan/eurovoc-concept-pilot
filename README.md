@@ -1,4 +1,11 @@
-# E5 encoder robustness check
+# Matched-weight mechanism analysis
+
+This branch adds a separate CPU-only package and result root for post-result MPNet/E5 mechanism diagnostics.
+Start with [the mechanism plan](design/MECHANISM_PLAN.md) and
+[the Git/LONI handoff](loni/MECHANISM_RUN_GUIDE.md). Use `python -m mechanism` for this analysis.
+All completed runs are read-only; inherited `pilot/`, `followup/` and `e5/` code remains unchanged.
+
+## Historical E5 robustness documentation
 
 This branch prepares E5 robustness in a separate checkout and result root. Start with
 [the E5 protocol](design/E5_ROBUSTNESS.md) and [the E5 LONI guide](loni/E5_RUN_GUIDE.md).

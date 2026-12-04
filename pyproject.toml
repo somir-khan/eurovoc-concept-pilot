@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "eurovoc-concept-e5"
-version = "0.3.0"
-description = "E5 encoder robustness of the frozen EuroVoc graph/support comparison"
+name = "eurovoc-concept-mechanism"
+version = "0.4.0"
+description = "Read-only matched-weight mechanism diagnostics for MPNet and E5"
 requires-python = ">=3.11,<3.13"
 dependencies = ["numpy==2.2.6", "tokenizers==0.22.1"]
 
@@ -16,6 +16,7 @@ inference = ["torch==2.9.1", "transformers==4.57.6", "safetensors>=0.4"]
 eurovoc-pilot = "pilot.cli:main"
 eurovoc-followup = "followup.cli:main"
 eurovoc-e5 = "e5.cli:main"
+eurovoc-mechanism = "mechanism.cli:main"
 
 [tool.setuptools]
-packages = ["pilot", "followup", "e5"]
+packages = ["pilot", "followup", "e5", "mechanism"]

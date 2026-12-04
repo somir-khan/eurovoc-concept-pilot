@@ -7,6 +7,7 @@ local.json
 followup.local.json
 e5.local.json
 mechanism.local.json
+controls.local.json
 logs/
 artifacts/
 models/

@@ -1,4 +1,11 @@
-# Matched-weight mechanism analysis
+# Matched-weight real versus generic controls
+
+This branch adds the separate CPU-only `controlcheck` package. Read
+[the bounded plan](design/CONTROL_COMPARISON_PLAN.md) and
+[the Git/LONI guide](loni/CONTROLS_RUN_GUIDE.md). Completed runs are read-only.
+Use `python -m controlcheck`; inherited scientific packages remain unchanged.
+
+## Historical mechanism-analysis documentation
 
 This branch adds a separate CPU-only package and result root for post-result MPNet/E5 mechanism diagnostics.
 Start with [the mechanism plan](design/MECHANISM_PLAN.md) and

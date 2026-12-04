@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "eurovoc-concept-mechanism"
-version = "0.4.0"
-description = "Read-only matched-weight mechanism diagnostics for MPNet and E5"
+name = "eurovoc-concept-controls"
+version = "0.5.0"
+description = "Bounded matched-weight real versus generic control diagnostics"
 requires-python = ">=3.11,<3.13"
 dependencies = ["numpy==2.2.6", "tokenizers==0.22.1"]
 
@@ -17,6 +17,7 @@ eurovoc-pilot = "pilot.cli:main"
 eurovoc-followup = "followup.cli:main"
 eurovoc-e5 = "e5.cli:main"
 eurovoc-mechanism = "mechanism.cli:main"
+eurovoc-controls = "controlcheck.cli:main"
 
 [tool.setuptools]
-packages = ["pilot", "followup", "e5", "mechanism"]
+packages = ["pilot", "followup", "e5", "mechanism", "controlcheck"]

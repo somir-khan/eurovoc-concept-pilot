@@ -230,6 +230,8 @@ def contrast_effects(cfg,originals,draws):
             'C2.same_weight_real_minus_no_graph':r-n,
             'C2.descriptive_interaction':effects['zero.real_minus_no_graph']-(r-n),
             'C2.real_weight_change':r-old_hits['real'],
+            'D.original_real_minus_original_shrinkage':old_hits['real']-old_hits['shrinkage'],
+            'D.matched_real_minus_original_shrinkage':r-old_hits['shrinkage'],
         }
         effects.update({f'{old}.{key}':value for key,value in b.items()})
         for family,h in old_hits.items(): absolute[f'ten.original_{old}.{family}']=h
@@ -237,10 +239,53 @@ def contrast_effects(cfg,originals,draws):
             absolute[f'ten.matched_{name}.{family}']=h
         c1=b['B.total_shrinkage_gain']-b['B.prototype_reweight_gain']-b['B.remaining_shrinkage_minus_matched']
         c2=b['B.remaining_shrinkage_minus_matched']-b['B.mask_component']-b['B.numeric_component']
+        c3=b['D.original_real_minus_original_shrinkage']-(-b['C2.real_weight_change']+
+            b['C2.same_weight_real_minus_no_graph']-b['B.remaining_shrinkage_minus_matched'])
+        c4=b['D.matched_real_minus_original_shrinkage']-(b['C2.same_weight_real_minus_no_graph']-
+            b['B.remaining_shrinkage_minus_matched'])
+        c5=(b['D.matched_real_minus_original_shrinkage']-b['D.original_real_minus_original_shrinkage']-
+            b['C2.real_weight_change'])
         closures[old]={'maximum_occurrence_decomposition_error':float(np.max(np.abs(c1))),
-                       'maximum_occurrence_mask_numeric_error':float(np.max(np.abs(c2)))}
+                       'maximum_occurrence_mask_numeric_error':float(np.max(np.abs(c2))),
+                       'maximum_occurrence_original_deficit_three_term_error':float(np.max(np.abs(c3))),
+                       'maximum_occurrence_matched_deficit_error':float(np.max(np.abs(c4))),
+                       'maximum_occurrence_deficit_change_error':float(np.max(np.abs(c5)))}
         require(max(closures[old].values())<=1e-12,'Mechanism decomposition failed')
     return effects,absolute,closures
+
+
+def contrast_signs(name):
+    """Definitions accompany JSON and CSV estimates, including both interaction signs."""
+    key=name.split('.',1)[1] if name.startswith(('half.','three_quarters.')) else name
+    formulas={
+        'zero.real_minus_no_graph':'R(G,0)-R(N,0)',
+        'zero.shrinkage_minus_no_graph':'R(S,0)-R(N,0)',
+        'B.total_shrinkage_gain':'R(S_beta,10)-R(N_beta,10)',
+        'B.prototype_reweight_gain':'R(N_gamma,10)-R(N_beta,10)',
+        'B.remaining_shrinkage_minus_matched':'R(S_beta,10)-R(N_gamma,10)',
+        'B.mask_component':'R(S_beta,10)-R(U_beta,10)',
+        'B.numeric_component':'R(U_beta,10)-R(N_gamma,10)',
+        'C1.original_real_minus_matched_no_graph':'R(G_beta,10)-R(N_gamma,10)',
+        'C1.descriptive_interaction':'[R(G,0)-R(N,0)]-[R(G_beta,10)-R(N_gamma,10)]',
+        'C2.same_weight_real_minus_no_graph':'R(G_gamma,10)-R(N_gamma,10)',
+        'C2.descriptive_interaction':'[R(G,0)-R(N,0)]-[R(G_gamma,10)-R(N_gamma,10)]',
+        'C2.real_weight_change':'R(G_gamma,10)-R(G_beta,10)',
+        'D.original_real_minus_original_shrinkage':'R(G_beta,10)-R(S_beta,10)',
+        'D.matched_real_minus_original_shrinkage':'R(G_gamma,10)-R(S_beta,10)',
+    }
+    if key.endswith('.descriptive_interaction'):
+        positive='Real advantage over the specified no-graph comparator decreases from zero to ten supports'
+        negative='Real advantage over the specified no-graph comparator increases from zero to ten supports'
+    elif key.startswith('D.'):
+        positive='Real recall exceeds original shrinkage recall; negative values denote a real deficit'
+        negative='Real recall is below original shrinkage recall'
+    elif key=='C2.real_weight_change':
+        positive='Raising real beta increases its ten-support recall'
+        negative='Raising real beta decreases its ten-support recall'
+    else:
+        positive='The first named recall exceeds the second named recall'
+        negative='The first named recall is below the second named recall'
+    return {'definition':formulas[key],'positive_means':positive,'negative_means':negative}
 
 
 def paired_reports(cfg, ev, effects, cohort):
@@ -259,6 +304,7 @@ def paired_reports(cfg, ev, effects, cohort):
         result[band]={name:{'difference_pp':None if point is None else 100*point,
                     'document_ci_pp':np.quantile(samples[name],[.025,.975]).tolist() if samples[name] else [None,None],
                     'bootstrap_valid':len(samples[name]),'bootstrap_requested':cfg['bootstrap_repetitions'],
+                    **contrast_signs(name),
                     'role':'descriptive; no equivalence or confirmatory threshold'}
                       for name,point in points.items()}
     return result
@@ -291,14 +337,29 @@ def run(cfg, encoder, population):
                       if row['band'] in ('few_shot','frequent') and row['position']=='all')
     mask=ev.mask('few_shot',cohort=source['cohort'])
     by_draw={}
+    by_draw_closures={}
     for seed in cfg['support_seeds']:
-        values,_,_=contrast_effects({**cfg,'support_seeds':[seed]},originals,{seed:draws[seed]})
+        values,_,checks=contrast_effects({**cfg,'support_seeds':[seed]},originals,{seed:draws[seed]})
         by_draw[str(seed)]={n:(None if ev.estimate(h,mask,True) is None else 100*ev.estimate(h,mask,True))
                             for n,h in values.items()}
+        by_draw_closures[str(seed)]=checks
     manifest(cfg,True)  # Reject changed source bytes before publishing a report.
     result={'encoder':encoder,'population':population,'manifest_sha256':sha(base/'manifest.json'),
             'contrasts':reports,'algebra_and_mask_audits':audits,'decomposition_checks':closures,
-            'by_support_draw_few_shot_pp':by_draw,'absolute_curves':curves,
+            'by_support_draw_few_shot_pp':by_draw,'by_support_draw_decomposition_checks':by_draw_closures,
+            'absolute_curves':curves,
+            'sign_conventions':{
+                'interactions':'Positive = real relative advantage falls with support; negative = it grows. Neither sign alone describes real absolute benefit.',
+                'direct_deficits':'Signed real-minus-original-shrinkage recall: negative = real loses; positive = real wins. Original shrinkage beta remains fixed.',
+                'beta_gamma':'beta is 0.5 or 0.75; gamma is respectively exact 2/3 or 1',
+            },
+            'deficit_decomposition':{
+                'original':'D.original = -C2.real_weight_change + C2.same_weight_real_minus_no_graph - B.remaining_shrinkage_minus_matched',
+                'matched':'D.matched = C2.same_weight_real_minus_no_graph - B.remaining_shrinkage_minus_matched',
+                'change':'D.matched - D.original = C2.real_weight_change',
+                'closure_scope':'Occurrence-level checks on draw-averaged hits and each individual support draw; tolerance 1e-12',
+                'uncertainty':'Direct deficits are bootstrapped from paired occurrence effects, not from interval endpoints',
+            },
             'weights':{'half':{'original':.5,'matched_fraction':[2,3]},
                        'three_quarters':{'original':.75,'matched_fraction':[1,1]}},
             'original_baselines_reproduced':True,'empty_neighbour_concepts':source['empty_neighbour_concepts'],

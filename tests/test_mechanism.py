@@ -12,13 +12,14 @@ import numpy as np
 
 from pilot.io import REPO, digest, npz, read, rows, save, sha
 from pilot.scoring import rrf, rank
+from pilot.metrics import Evidence
 from followup.stages import select, confirm
 from e5.pipeline import prepare as e5_prepare, calibrate, cost
 from e5.cache import audit, encode_missing
 from test_e5 import e5_fixture
 from mechanism.analysis import (Ranker, add_mask, algebra_audit, combine, comparison_audit,
-    mask_audit, run, uniform, validated_report, verify_original)
-from mechanism.source import prepare, git_sha
+    mask_audit, run, uniform, validated_report, verify_original, contrast_effects, paired_reports)
+from mechanism.source import prepare, git_sha, hit_key
 from mechanism.state import manifest, validate_paths
 
 
@@ -77,6 +78,43 @@ def snapshot(roots):
 
 
 class MechanismAlgebra(unittest.TestCase):
+    def test_direct_deficits_closure_and_paired_intervals(self):
+        cfg={'support_seeds':[17,29,43],'bootstrap_seed':20261201,'bootstrap_repetitions':120}
+        rng=np.random.default_rng(73)
+        binary=lambda:rng.integers(0,2,6).astype(np.float64)
+        originals={}
+        for family in ('no_graph','real','shrinkage'):
+            originals[hit_key(family)]={'hits':binary()}
+            for seed in cfg['support_seeds']:
+                for beta in (.5,.75): originals[hit_key(family,seed,beta)]={'hits':binary()}
+        draws={s:{f'{f}.{w}':binary() for f in ('no_graph','real','uniform') for w in ('two_thirds','one')}
+               for s in cfg['support_seeds']}
+        effects,_,checks=contrast_effects(cfg,originals,draws)
+        for old,beta,weight in (('half',.5,'two_thirds'),('three_quarters',.75,'one')):
+            g=np.mean([originals[hit_key('real',s,beta)]['hits'] for s in cfg['support_seeds']],axis=0)
+            shrink=np.mean([originals[hit_key('shrinkage',s,beta)]['hits'] for s in cfg['support_seeds']],axis=0)
+            matched_g=np.mean([draws[s]['real.'+weight] for s in cfg['support_seeds']],axis=0)
+            np.testing.assert_allclose(effects[old+'.D.original_real_minus_original_shrinkage'],g-shrink,atol=1e-15)
+            np.testing.assert_allclose(effects[old+'.D.matched_real_minus_original_shrinkage'],matched_g-shrink,atol=1e-15)
+            self.assertLessEqual(max(checks[old].values()),1e-12)
+        docs=[{'id':str(i),'gold':['a','b']} for i in range(3)]
+        ev=Evidence(docs,['a','b'],{'a':12,'b':100},{'nodes':{'a':{'leaf':True},'b':{'leaf':False}}})
+        reported=paired_reports(cfg,ev,effects,['a','b'])
+        for band in ('few_shot','frequent'):
+            for old,beta,weight in (('half',.5,'two_thirds'),('three_quarters',.75,'one')):
+                matched_g=np.mean([draws[s]['real.'+weight] for s in cfg['support_seeds']],axis=0)
+                shrink=np.mean([originals[hit_key('shrinkage',s,beta)]['hits'] for s in cfg['support_seeds']],axis=0)
+                expected=ev.contrast([(1,matched_g,ev.mask(band),True),(-1,shrink,ev.mask(band),True)],120,20261201)
+                direct=reported[band][old+'.D.matched_real_minus_original_shrinkage']
+                self.assertAlmostEqual(direct['difference_pp'],expected['difference_pp'])
+                np.testing.assert_allclose(direct['document_ci_pp'],expected['document_ci_pp'],atol=1e-12,rtol=0)
+                for kind in ('C1','C2'):
+                    interaction=reported[band][old+'.'+kind+'.descriptive_interaction']
+                    self.assertIn('decreases',interaction['positive_means'])
+                    self.assertIn('increases',interaction['negative_means'])
+                self.assertIn('G_beta',reported[band][old+'.C1.descriptive_interaction']['definition'])
+                self.assertIn('G_gamma',reported[band][old+'.C2.descriptive_interaction']['definition'])
+
     def test_uniform_identity_background_cohort_and_exact_weights(self):
         rng=np.random.default_rng(18)
         t=rng.normal(size=250).astype(np.float32)
@@ -157,6 +195,12 @@ class MechanismPipeline(unittest.TestCase):
                     for check in result['decomposition_checks'].values():
                         self.assertLessEqual(max(check.values()),1e-12)
                     self.assertIn('half.C2.same_weight_real_minus_no_graph',result['contrasts']['few_shot'])
+                    self.assertIn('half.D.matched_real_minus_original_shrinkage',result['contrasts']['frequent'])
+                    self.assertIn('falls',result['sign_conventions']['interactions'])
+                    for seed,checks in result['by_support_draw_decomposition_checks'].items():
+                        for check in checks.values():
+                            self.assertLessEqual(check['maximum_occurrence_original_deficit_three_term_error'],1e-12)
+                            self.assertLessEqual(check['maximum_occurrence_deficit_change_error'],1e-12)
                     self.assertEqual(run(cfg,encoder,'query'),result)
                 for encoder in ('mpnet','e5'):
                     result=run(cfg,encoder,'fresh')

@@ -101,6 +101,8 @@ for population in ('query', 'fresh'):
         print('\n===', encoder, population, '===')
         print('Original baselines reproduced:', r['original_baselines_reproduced'])
         print('Empty-neighbour concepts:', r['empty_neighbour_concepts'])
+        print('Sign conventions:', json.dumps(r['sign_conventions'], indent=2))
+        print('Direct-deficit decomposition:', json.dumps(r['deficit_decomposition'], indent=2))
         print('Few-shot contrasts:')
         print(json.dumps(r['contrasts']['few_shot'], indent=2))
         print('Frequent reference:')
@@ -108,12 +110,15 @@ for population in ('query', 'fresh'):
         print('Algebra/mask diagnostics:')
         print(json.dumps(r['algebra_and_mask_audits'], indent=2))
         print('Decomposition closure:', r['decomposition_checks'])
+        print('Closure by support draw:', r['by_support_draw_decomposition_checks'])
         print('By support draw:', json.dumps(r['by_support_draw_few_shot_pp'], indent=2))
         print('Scope:', r['scope'])
 PY
 ```
 
 Interpret C1 as existing real procedure versus the no-graph baseline corresponding to uniform shrinkage, and C2 as real versus no graph at the SAME new beta. The 95% intervals are descriptive; no equivalence/optimal-weight/semantic-isolation verdict follows automatically. Completed original interaction and endpoint findings remain unchanged. See `design/MECHANISM_PLAN.md` for the exact scope.
+
+The `D.original_real_minus_original_shrinkage` and `D.matched_real_minus_original_shrinkage` contrasts hold original shrinkage fixed while raising real's beta. Negative values are deficits; positive values are advantages. Their intervals use direct paired bootstrap effects. Interaction signs use a different convention: positive means real's relative advantage falls with support, negative means it grows. Check the three new deficit closure errors in `decomposition_checks`, alongside the original Part B checks. A failure is an arithmetic/implementation problem, not a scientific outcome gate.
 
 ## Validation and resume
 

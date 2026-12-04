@@ -34,6 +34,16 @@ C2 adds real at exact 2/3 and 1 and compares real versus no graph at each same b
 
 For both C1 and C2 report the existing real-minus-no-graph zero-support reference, ten-support endpoint, and their descriptive change across support. Also report the effect of raising real's beta. Retain all completed interaction estimates, original thresholds and replication verdicts unchanged; no new threshold or equivalence claim is introduced.
 
+Interaction signs: positive means real's advantage over the specified no-graph comparator decreases from zero to ten supports; negative means it increases. C1 is [R(G,0)-R(N,0)]-[R(G_beta,10)-R(N_gamma,10)]; C2 substitutes G_gamma in the ten-support term. These signs describe relative performance, not whether real's absolute benefit falls or grows.
+
+## Direct deficits and closure checks
+
+At ten supports explicitly report D_original=R(G_beta)-R(S_beta) and D_matched=R(G_gamma)-R(S_beta). Keep original shrinkage beta fixed in BOTH comparisons. Negative values mean real loses to shrinkage; positive values mean it wins. Increasing a negative deficit toward zero can be described as reducing the deficit, without establishing equivalence.
+
+Check the three-term identity D_original=[R(G_beta)-R(G_gamma)]+[R(G_gamma)-R(N_gamma)]+[R(N_gamma)-R(S_beta)]. In report keys this is -C2.real_weight_change + C2.same_weight_real_minus_no_graph - B.remaining_shrinkage_minus_matched. Also check D_matched=C2.same_weight_real_minus_no_graph-B.remaining_shrinkage_minus_matched and D_matched-D_original=C2.real_weight_change.
+
+Evaluate these closure errors on occurrence-level draw averages and on each individual support draw, with tolerance 1e-12. Add the direct deficits to the shared paired bootstrap, frequent reference and per-draw reports. Compute their intervals from the paired hit differences; never subtract confidence-interval endpoints. These additions require no new rankings, weights, data or thresholds.
+
 ## Order, outputs and uncertainty
 
 Freeze this specification, implementation, exact weights, source code/score/calibration/hit/document identities and output paths in a new manifest before scoring. Run both encoders on the original training queries first, then both on the 6,918 documents with identical predetermined choices. Both query reports must be complete and unchanged before the latter stage; this is an execution dependency, not an outcome gate. Do not tune anything from new results. All stages are post-result, including training diagnostics.
